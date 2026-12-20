@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   language: 'en',
   timeOfDay: 7.4, // Golden Sahyadri morning mist
   weather: 'mist',
+  graphicsQuality: 'high',
   mouseSensitivity: 1.0,
   muted: false,
   volume: 0.7,
@@ -19,6 +20,8 @@ export function createDefaultSave(settings: GameSettings = DEFAULT_SETTINGS): Sa
     discoveredIds: [],
     unlockedAchievements: [],
     collectedIds: [],
+    talkedNpcIds: [],
+    completedQuestIds: [],
     playerX: RAIGAD_SPAWN.x,
     playerZ: RAIGAD_SPAWN.z,
     playerYaw: RAIGAD_SPAWN.yaw,
@@ -99,6 +102,9 @@ export function parseSaveData(raw: string | null): SaveData | null {
       weather: s?.weather === 'clear' || s?.weather === 'mist' || s?.weather === 'monsoon'
         ? s.weather
         : DEFAULT_SETTINGS.weather,
+      graphicsQuality: s?.graphicsQuality === 'low' || s?.graphicsQuality === 'medium' || s?.graphicsQuality === 'high'
+        ? s.graphicsQuality
+        : DEFAULT_SETTINGS.graphicsQuality,
       mouseSensitivity: typeof s?.mouseSensitivity === 'number'
         ? Math.min(2.0, Math.max(0.4, s.mouseSensitivity))
         : DEFAULT_SETTINGS.mouseSensitivity,
@@ -111,11 +117,19 @@ export function parseSaveData(raw: string | null): SaveData | null {
     const collectedIds = Array.isArray(parsed.collectedIds)
       ? parsed.collectedIds.filter((id): id is string => typeof id === 'string')
       : [];
+    const talkedNpcIds = Array.isArray(parsed.talkedNpcIds)
+      ? parsed.talkedNpcIds.filter((id): id is string => typeof id === 'string')
+      : [];
+    const completedQuestIds = Array.isArray(parsed.completedQuestIds)
+      ? parsed.completedQuestIds.filter((id): id is string => typeof id === 'string')
+      : [];
     return {
       version: 1,
       discoveredIds: Array.from(new Set(discoveredIds)),
       unlockedAchievements,
       collectedIds: Array.from(new Set(collectedIds)),
+      talkedNpcIds: Array.from(new Set(talkedNpcIds)),
+      completedQuestIds: Array.from(new Set(completedQuestIds)),
       playerX: typeof parsed.playerX === 'number' && Number.isFinite(parsed.playerX) ? parsed.playerX : RAIGAD_SPAWN.x,
       playerZ: typeof parsed.playerZ === 'number' && Number.isFinite(parsed.playerZ) ? parsed.playerZ : RAIGAD_SPAWN.z,
       playerYaw: typeof parsed.playerYaw === 'number' && Number.isFinite(parsed.playerYaw) ? parsed.playerYaw : RAIGAD_SPAWN.yaw,

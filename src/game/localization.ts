@@ -118,6 +118,18 @@ export interface UiStrings {
   surfaceStone: string;
   surfaceMud: string;
   surfaceWet: string;
+  graphicsQuality: string;
+  qualityLow: string;
+  qualityMedium: string;
+  qualityHigh: string;
+  talkPrompt: string;
+  questHeading: string;
+  questCompleteToast: string;
+  allQuestsDone: string;
+  ringBellLabel: string;
+  playNagaraLabel: string;
+  blowTutariLabel: string;
+  chapterProgressLabel: string;
 }
 
 const en: UiStrings = {
@@ -238,6 +250,18 @@ const en: UiStrings = {
   surfaceStone: 'Stone',
   surfaceMud: 'Trail',
   surfaceWet: 'Wet',
+  graphicsQuality: 'Graphics Quality',
+  qualityLow: 'Low',
+  qualityMedium: 'Medium',
+  qualityHigh: 'High',
+  talkPrompt: 'Talk',
+  questHeading: 'Pilgrimage Quest',
+  questCompleteToast: 'Pilgrimage Chapter Complete',
+  allQuestsDone: 'All 5 pilgrimage chapters complete',
+  ringBellLabel: 'Ring Temple Bell',
+  playNagaraLabel: 'Sound Nagara Drums',
+  blowTutariLabel: 'Sound Tutari Call',
+  chapterProgressLabel: 'Chapters',
 };
 
 const mr: UiStrings = {
@@ -358,6 +382,18 @@ const mr: UiStrings = {
   surfaceStone: 'दगड',
   surfaceMud: 'माती',
   surfaceWet: 'ओला',
+  graphicsQuality: 'ग्राफिक्स गुणवत्ता',
+  qualityLow: 'कमी',
+  qualityMedium: 'मध्यम',
+  qualityHigh: 'उच्च',
+  talkPrompt: 'बोला',
+  questHeading: 'गडयात्रा मोहीम',
+  questCompleteToast: 'गडयात्रा टप्पा पूर्ण',
+  allQuestsDone: 'सर्व ५ गडयात्रा टप्पे पूर्ण',
+  ringBellLabel: 'मंदिर घंटा वाजवा',
+  playNagaraLabel: 'नगारा वाजवा',
+  blowTutariLabel: 'तुतारी फुंका',
+  chapterProgressLabel: 'टप्पे',
 };
 
 export const STRINGS: Record<Language, UiStrings> = { en, mr };

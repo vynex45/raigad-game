@@ -101,6 +101,33 @@ export function SettingsModal({
             </div>
           </div>
 
+          {/* Graphics Quality */}
+          <div className="space-y-2">
+            <span className="text-sm text-[#f2ede4] block">{s.graphicsQuality}</span>
+            <div className="grid grid-cols-3 border border-[#f2ede4]/20">
+              {(
+                [
+                  { mode: 'low', label: s.qualityLow },
+                  { mode: 'medium', label: s.qualityMedium },
+                  { mode: 'high', label: s.qualityHigh },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.mode}
+                  type="button"
+                  onClick={() => onChange({ ...settings, graphicsQuality: opt.mode })}
+                  className={`py-2 px-2 text-xs font-medium cursor-pointer transition-colors ${
+                    settings.graphicsQuality === opt.mode
+                      ? 'bg-[#c99d4a] text-[#0d0e11]'
+                      : 'text-[#d4c4a8] hover:text-[#f2ede4]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Time of Day */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm">

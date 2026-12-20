@@ -20,6 +20,7 @@ export class RaigadAudio {
   private weather: WeatherMode = 'mist';
   private nextBirdAt = 4;
   private nextBellAt = 11;
+  private nextDrumAt = 18;
 
   unlock(): void {
     if (this.started) {
@@ -139,6 +140,7 @@ export class RaigadAudio {
     isPaused: boolean,
     distToTemple = 80,
     distToWaterfall = 999,
+    distToNagarkhana = 120,
   ): void {
     if (!this.started || !this.ctx) return;
     if (isPaused) {
@@ -155,6 +157,11 @@ export class RaigadAudio {
     if (elapsedSec >= this.nextBellAt) {
       this.playDistantTempleBell(distToTemple);
       this.nextBellAt = elapsedSec + 14 + Math.random() * 14;
+    }
+    if (distToNagarkhana < 72 && elapsedSec >= this.nextDrumAt) {
+      const prox = Math.max(0.18, Math.min(0.65, 1 - distToNagarkhana / 75));
+      this.playNagaraDrums(prox * 0.55);
+      this.nextDrumAt = elapsedSec + 20 + Math.random() * 16;
     }
   }
 
@@ -328,28 +335,144 @@ export class RaigadAudio {
 
   /** Soft resonant distant temple bell carried across the fort plateau */
   private playDistantTempleBell(distToTemple: number): void {
-    if (!this.ctx || !this.masterGain || this.muted) return;
     const prox = Math.max(0.22, Math.min(1, 1 - distToTemple / 160));
+    this.playTempleBell(prox * 0.42);
+  }
+
+  /** Rich bronze temple ghanta chime with harmonic shimmer & long courtyard decay */
+  playTempleBell(strength = 0.9): void {
+    if (!this.started || !this.ctx || !this.masterGain || this.muted) return;
     const t = this.ctx.currentTime;
+    const s = Math.max(0.12, Math.min(1, strength));
     const partials = [
-      { f: 261.63, amp: 0.055 * prox, dur: 2.8 },
-      { f: 523.25, amp: 0.032 * prox, dur: 2.1 },
-      { f: 783.99, amp: 0.016 * prox, dur: 1.4 },
+      { f: 261.63, amp: 0.18 * s, dur: 3.4 },
+      { f: 523.25, amp: 0.11 * s, dur: 2.5 },
+      { f: 659.25, amp: 0.055 * s, dur: 1.9 },
+      { f: 783.99, amp: 0.05 * s, dur: 1.6 },
+      { f: 1174.66, amp: 0.028 * s, dur: 1.1 },
     ];
-    partials.forEach((p) => {
+    partials.forEach((p, idx) => {
       if (!this.ctx || !this.masterGain) return;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
-      osc.type = 'sine';
+      osc.type = idx === 0 ? 'sine' : 'triangle';
       osc.frequency.setValueAtTime(p.f, t);
       gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.linearRampToValueAtTime(p.amp, t + 0.015);
+      gain.gain.linearRampToValueAtTime(p.amp, t + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0005, t + p.dur);
       osc.connect(gain);
       gain.connect(this.masterGain);
       osc.start(t);
-      osc.stop(t + p.dur + 0.05);
+      osc.stop(t + p.dur + 0.06);
     });
+  }
+
+  /** Ceremonial Maratha double kettledrum (Nagara) cadence echoing off Nagarkhana vaulting */
+  playNagaraDrums(strength = 0.9): void {
+    if (!this.started || !this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    const s = Math.max(0.12, Math.min(1, strength));
+    // Pattern: DHAM .. DHAM .. dha-ma-DHAM!
+    const hits = [
+      { time: 0.0, f0: 96, f1: 48, amp: 0.34 * s, dur: 0.55 },
+      { time: 0.44, f0: 118, f1: 58, amp: 0.24 * s, dur: 0.42 },
+      { time: 0.82, f0: 92, f1: 44, amp: 0.38 * s, dur: 0.65 },
+      { time: 1.14, f0: 132, f1: 68, amp: 0.22 * s, dur: 0.3 },
+      { time: 1.32, f0: 108, f1: 54, amp: 0.28 * s, dur: 0.36 },
+      { time: 1.54, f0: 88, f1: 42, amp: 0.42 * s, dur: 0.9 },
+    ];
+    hits.forEach((h) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + h.time;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(h.f0, start);
+      osc.frequency.exponentialRampToValueAtTime(h.f1, start + 0.14);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(h.amp, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0008, start + h.dur);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + h.dur + 0.05);
+
+      // Hide slap transient
+      if (this.noiseBuf) {
+        const slap = this.ctx.createBufferSource();
+        slap.buffer = this.noiseBuf;
+        const flt = this.ctx.createBiquadFilter();
+        flt.type = 'bandpass';
+        flt.frequency.setValueAtTime(420, start);
+        flt.Q.value = 1.6;
+        const sg = this.ctx.createGain();
+        sg.gain.setValueAtTime(0.09 * s, start);
+        sg.gain.exponentialRampToValueAtTime(0.001, start + 0.09);
+        slap.connect(flt);
+        flt.connect(sg);
+        sg.connect(this.masterGain);
+        slap.start(start, Math.random() * 0.8, 0.1);
+      }
+    });
+  }
+
+  /** Heroic curved-brass Maratha Tutari horn call sweeping across the Sahyadri ridges */
+  playTutariCall(strength = 0.85): void {
+    if (!this.started || !this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    const s = Math.max(0.12, Math.min(1, strength));
+    // Two-voice warm sawtooth filtered brass formant glide: C4 -> G4 -> C5 -> E5 -> hold
+    const osc = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const flt = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc2.type = 'triangle';
+    const seq = (freq: number) => {
+      osc.frequency.setValueAtTime(261.63 * freq, t);
+      osc.frequency.exponentialRampToValueAtTime(392.0 * freq, t + 0.34);
+      osc.frequency.exponentialRampToValueAtTime(523.25 * freq, t + 0.72);
+      osc.frequency.linearRampToValueAtTime(587.33 * freq, t + 1.05);
+      osc.frequency.setValueAtTime(523.25 * freq, t + 1.4);
+      osc.frequency.exponentialRampToValueAtTime(392.0 * freq, t + 2.3);
+    };
+    seq(1);
+    osc2.frequency.setValueAtTime(130.81, t);
+    osc2.frequency.exponentialRampToValueAtTime(196.0, t + 0.34);
+    osc2.frequency.exponentialRampToValueAtTime(261.63, t + 0.72);
+    osc2.frequency.setValueAtTime(261.63, t + 1.4);
+    osc2.frequency.exponentialRampToValueAtTime(196.0, t + 2.3);
+
+    lfo.frequency.value = 5.4;
+    lfoGain.gain.value = 5.2;
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+
+    flt.type = 'bandpass';
+    flt.frequency.setValueAtTime(680, t);
+    flt.frequency.exponentialRampToValueAtTime(1380, t + 0.85);
+    flt.frequency.exponentialRampToValueAtTime(760, t + 2.4);
+    flt.Q.value = 1.4;
+
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.14 * s, t + 0.14);
+    gain.gain.setValueAtTime(0.15 * s, t + 1.3);
+    gain.gain.exponentialRampToValueAtTime(0.0006, t + 2.6);
+
+    osc.connect(flt);
+    osc2.connect(flt);
+    flt.connect(gain);
+    gain.connect(this.masterGain);
+
+    lfo.start(t);
+    osc.start(t);
+    osc2.start(t);
+    lfo.stop(t + 2.65);
+    osc.stop(t + 2.65);
+    osc2.stop(t + 2.65);
   }
 
   playLand(strength: number): void {

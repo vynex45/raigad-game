@@ -6,6 +6,7 @@ import { EmblemSvg } from './components/EmblemSvg';
 import { InfoBoardModal } from './components/InfoBoardModal';
 import { LandmarkModal } from './components/LandmarkModal';
 import { Minimap } from './components/Minimap';
+import { NpcDialogueModal } from './components/NpcDialogueModal';
 import { PhotoModeOverlay } from './components/PhotoModeOverlay';
 import { RouteAnalysisModal } from './components/RouteAnalysisModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -13,6 +14,8 @@ import { ASCENT_ROUTES, computeAscentProgress, detectClosestRoute } from './game
 import { COLLECTIBLES, INFO_BOARDS, type InfoBoardId } from './game/gameplay';
 import { ACHIEVEMENTS, LANDMARKS, RAIGAD_SPAWN, getLandmarkById } from './game/landmarks';
 import { formatTimeClock, getStrings, getWeatherLabel } from './game/localization';
+import { getNpcById, type NpcId } from './game/npcs';
+import { PILGRIMAGE_QUESTS, evaluateQuestProgress } from './game/quests';
 import { formatCoords } from './game/terrain';
 import {
   DEFAULT_SETTINGS,
@@ -60,6 +63,7 @@ const INITIAL_HUD: HudSnapshot = {
   hydrationBoostActive: false,
   nearestLandmarkId: 'raigad_village',
   nearestInfoBoardId: null,
+  nearestNpcId: null,
   nearestDistance: 6,
   regionNameId: 'raigad_village',
 };
@@ -77,6 +81,7 @@ export default function App() {
   const [overlay, setOverlay] = useState<OverlayPanel>('none');
   const [activeLandmarkId, setActiveLandmarkId] = useState<LandmarkId | null>(null);
   const [activeBoardId, setActiveBoardId] = useState<InfoBoardId | null>(null);
+  const [activeNpcId, setActiveNpcId] = useState<NpcId | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [toast, setToast] = useState<{ title: string; subtitle: string } | null>(null);
   const [contextLost, setContextLost] = useState(false);
@@ -149,10 +154,16 @@ export default function App() {
       onInteract: (landmarkId) => {
         const lm = getLandmarkById(landmarkId);
         if (!lm) return;
+        const prevCompleted = new Set(saveRef.current.completedQuestIds ?? []);
         const result = recordLandmarkDiscovery(saveRef.current, landmarkId);
+        const talkedIds = saveRef.current.talkedNpcIds ?? [];
+        const qEval = evaluateQuestProgress(result.nextSave.discoveredIds, talkedIds);
+        const newlyDoneQuest = qEval.completedQuestIds.find((id) => !prevCompleted.has(id));
         const pos = engineRef.current?.getPlayerTransform();
         const persisted: SaveData = {
           ...result.nextSave,
+          talkedNpcIds: talkedIds,
+          completedQuestIds: qEval.completedQuestIds,
           playerX: pos?.x ?? result.nextSave.playerX,
           playerZ: pos?.z ?? result.nextSave.playerZ,
           playerYaw: pos?.yaw ?? result.nextSave.playerYaw,
@@ -162,26 +173,77 @@ export default function App() {
         setSavedExists(true);
         writeSaveToStorage(persisted);
         engineRef.current?.setDiscoveredIds(persisted.discoveredIds);
-        engineRef.current?.playDiscoverySound();
 
         const lang = settingsRef.current.language;
         const s = getStrings(lang);
-        if (result.newAchievementIds.length > 0) {
-          const ach = ACHIEVEMENTS.find((a) => a.id === result.newAchievementIds[0]);
-          if (ach) {
-            showToast(s.achievementToast, ach.title[lang]);
+        if (newlyDoneQuest) {
+          const ch = PILGRIMAGE_QUESTS.find((q) => q.id === newlyDoneQuest);
+          if (ch && ch.completionCue !== 'none') {
+            engineRef.current?.playNpcSound(ch.completionCue);
+          } else {
+            engineRef.current?.playDiscoverySound();
           }
-        } else if (result.newlyDiscovered) {
-          showToast(s.discoveredToast, lm.name[lang]);
+          if (ch) showToast(s.questCompleteToast, ch.title[lang]);
+        } else {
+          engineRef.current?.playDiscoverySound();
+          if (result.newAchievementIds.length > 0) {
+            const ach = ACHIEVEMENTS.find((a) => a.id === result.newAchievementIds[0]);
+            if (ach) showToast(s.achievementToast, ach.title[lang]);
+          } else if (result.newlyDiscovered) {
+            showToast(s.discoveredToast, lm.name[lang]);
+          }
         }
 
         setActiveLandmarkId(landmarkId);
         setActiveBoardId(null);
+        setActiveNpcId(null);
         setOverlay('landmark');
+      },
+      onTalkNpc: (npcId) => {
+        const npc = getNpcById(npcId);
+        if (!npc) return;
+        const prevTalked = saveRef.current.talkedNpcIds ?? [];
+        const prevCompleted = new Set(saveRef.current.completedQuestIds ?? []);
+        const nextTalked = prevTalked.includes(npcId) ? prevTalked : [...prevTalked, npcId];
+        const qEval = evaluateQuestProgress(saveRef.current.discoveredIds, nextTalked);
+        const newlyDoneQuest = qEval.completedQuestIds.find((id) => !prevCompleted.has(id));
+        const pos = engineRef.current?.getPlayerTransform();
+        const persisted: SaveData = {
+          ...saveRef.current,
+          talkedNpcIds: nextTalked,
+          completedQuestIds: qEval.completedQuestIds,
+          playerX: pos?.x ?? saveRef.current.playerX,
+          playerZ: pos?.z ?? saveRef.current.playerZ,
+          playerYaw: pos?.yaw ?? saveRef.current.playerYaw,
+          settings: settingsRef.current,
+        };
+        setSaveData(persisted);
+        setSavedExists(true);
+        writeSaveToStorage(persisted);
+
+        const lang = settingsRef.current.language;
+        const s = getStrings(lang);
+        if (newlyDoneQuest) {
+          const ch = PILGRIMAGE_QUESTS.find((q) => q.id === newlyDoneQuest);
+          if (ch && ch.completionCue !== 'none') {
+            engineRef.current?.playNpcSound(ch.completionCue);
+          } else if (npc.soundCue !== 'none') {
+            engineRef.current?.playNpcSound(npc.soundCue);
+          }
+          if (ch) showToast(s.questCompleteToast, ch.title[lang]);
+        } else if (npc.soundCue !== 'none') {
+          engineRef.current?.playNpcSound(npc.soundCue);
+        }
+
+        setActiveNpcId(npcId);
+        setActiveBoardId(null);
+        setActiveLandmarkId(null);
+        setOverlay('npc');
       },
       onReadInfoBoard: (boardId) => {
         setActiveBoardId(boardId);
         setActiveLandmarkId(null);
+        setActiveNpcId(null);
         setOverlay('landmark');
       },
       onCollectRelic: (collectibleId) => {
@@ -265,7 +327,11 @@ export default function App() {
     engineRef.current?.setDiscoveredIds(saveData.discoveredIds);
     const next = getNextUndiscoveredLandmark(saveData.discoveredIds);
     engineRef.current?.setNextLandmarkId(next?.id ?? null);
-  }, [saveData.discoveredIds]);
+    const qEval = evaluateQuestProgress(saveData.discoveredIds, saveData.talkedNpcIds ?? []);
+    engineRef.current?.setActiveQuestTargetNpcId(
+      qEval.activeObjective?.kind === 'talk' ? qEval.activeObjective.targetId : null,
+    );
+  }, [saveData.discoveredIds, saveData.talkedNpcIds]);
 
   const startNewGame = useCallback(() => {
     const fresh = createDefaultSave(settingsRef.current);
@@ -274,7 +340,9 @@ export default function App() {
     writeSaveToStorage(fresh);
     engineRef.current?.setDiscoveredIds([]);
     engineRef.current?.setCollectedIds([]);
+    engineRef.current?.setActiveQuestTargetNpcId('village_elder');
     engineRef.current?.teleportTo(RAIGAD_SPAWN.x, RAIGAD_SPAWN.z, RAIGAD_SPAWN.yaw);
+    setActiveNpcId(null);
     setOverlay('none');
     setMode('playing');
     document.body.dataset.state = 'playing';
@@ -323,7 +391,9 @@ export default function App() {
     setSavedExists(false);
     engineRef.current?.setDiscoveredIds([]);
     engineRef.current?.setCollectedIds([]);
+    engineRef.current?.setActiveQuestTargetNpcId('village_elder');
     engineRef.current?.teleportTo(RAIGAD_SPAWN.x, RAIGAD_SPAWN.z, RAIGAD_SPAWN.yaw);
+    setActiveNpcId(null);
   }, []);
 
   const handleVisitLandmark = useCallback((lm: LandmarkData) => {
@@ -388,9 +458,12 @@ export default function App() {
   const s = getStrings(settings.language);
   const activeLandmark = getLandmarkById(activeLandmarkId);
   const activeBoard = INFO_BOARDS.find((b) => b.id === activeBoardId) ?? null;
+  const activeNpc = getNpcById(activeNpcId) ?? null;
   const nearLandmark = getLandmarkById(hud.nearestLandmarkId);
   const nearBoard = INFO_BOARDS.find((b) => b.id === hud.nearestInfoBoardId) ?? null;
+  const nearNpc = getNpcById(hud.nearestNpcId) ?? null;
   const collectedCount = saveData.collectedIds?.length ?? 0;
+  const questEval = evaluateQuestProgress(saveData.discoveredIds, saveData.talkedNpcIds ?? []);
   const regionLandmark = getLandmarkById(hud.regionNameId);
   const nextLandmark = getNextUndiscoveredLandmark(saveData.discoveredIds);
   const nextLandmarkDist = nextLandmark
@@ -609,6 +682,32 @@ export default function App() {
                   : `${s.trekRouteLabel}: ${ascentProgress.distanceM.toLocaleString()}/${ascentProgress.totalDistanceM.toLocaleString()}${s.metersShort} · ${ascentProgress.stage.title[settings.language]} · ${ascentProgress.gradePct}% ${s.gradeLabel}`}
               </div>
             )}
+            {/* Compact Guided Historical Pilgrimage Quest Tracker */}
+            <div
+              className="mt-2 max-w-[330px] border border-[#c99d4a]/45 px-3 py-1.5 space-y-0.5"
+              style={{ backgroundColor: 'rgba(13, 14, 17, 0.78)' }}
+            >
+              <div className="flex items-center justify-between gap-2 text-[10px] tracking-wider uppercase text-[#c99d4a]">
+                <span>{s.questHeading}</span>
+                <span className="tabular-nums text-[#ffd275]">
+                  {questEval.completedQuestIds.length}/{PILGRIMAGE_QUESTS.length} {s.chapterProgressLabel}
+                </span>
+              </div>
+              {questEval.activeQuest ? (
+                <>
+                  <div className="text-xs font-medium text-[#f2ede4] leading-snug">
+                    {questEval.activeQuest.title[settings.language]}
+                  </div>
+                  {questEval.activeObjective && (
+                    <div className="text-[11px] text-[#d4c4a8] leading-snug">
+                      • {questEval.activeObjective.label[settings.language]}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="text-xs text-[#8bbf72]">{s.allQuestsDone}</div>
+              )}
+            </div>
           </div>
 
           {/* Top-Center: Minimal Compass with subtle sky/arch contrast scrim */}
@@ -739,14 +838,62 @@ export default function App() {
             </div>
           </div>
 
-          {/* Center-Bottom: History Info Board or Landmark Interaction Prompt */}
-          {nearBoard && overlay === 'none' ? (
+          {/* Center-Bottom: NPC Talk, History Info Board, or Landmark Interaction Prompt */}
+          {nearNpc && overlay === 'none' ? (
+            <div className="fixed bottom-12 left-1/2 -translate-x-1/2 pointer-events-auto">
+              <button
+                type="button"
+                onClick={() => {
+                  const prevTalked = saveRef.current.talkedNpcIds ?? [];
+                  const prevCompleted = new Set(saveRef.current.completedQuestIds ?? []);
+                  const nextTalked = prevTalked.includes(nearNpc.id) ? prevTalked : [...prevTalked, nearNpc.id];
+                  const qEval = evaluateQuestProgress(saveRef.current.discoveredIds, nextTalked);
+                  const newlyDoneQuest = qEval.completedQuestIds.find((id) => !prevCompleted.has(id));
+                  const pos = engineRef.current?.getPlayerTransform();
+                  const persisted: SaveData = {
+                    ...saveRef.current,
+                    talkedNpcIds: nextTalked,
+                    completedQuestIds: qEval.completedQuestIds,
+                    playerX: pos?.x ?? saveRef.current.playerX,
+                    playerZ: pos?.z ?? saveRef.current.playerZ,
+                    playerYaw: pos?.yaw ?? saveRef.current.playerYaw,
+                    settings: settingsRef.current,
+                  };
+                  setSaveData(persisted);
+                  setSavedExists(true);
+                  writeSaveToStorage(persisted);
+                  if (newlyDoneQuest) {
+                    const ch = PILGRIMAGE_QUESTS.find((q) => q.id === newlyDoneQuest);
+                    if (ch && ch.completionCue !== 'none') engineRef.current?.playNpcSound(ch.completionCue);
+                    else if (nearNpc.soundCue !== 'none') engineRef.current?.playNpcSound(nearNpc.soundCue);
+                    if (ch) showToast(s.questCompleteToast, ch.title[settings.language]);
+                  } else if (nearNpc.soundCue !== 'none') {
+                    engineRef.current?.playNpcSound(nearNpc.soundCue);
+                  }
+                  setActiveNpcId(nearNpc.id);
+                  setActiveBoardId(null);
+                  setActiveLandmarkId(null);
+                  setOverlay('npc');
+                }}
+                className="inline-flex items-center gap-3 px-5 py-2.5 border border-[#c99d4a] text-[#f2ede4] hover:bg-[#1f222a] transition-colors cursor-pointer shadow-xl"
+                style={{ backgroundColor: 'rgba(15, 17, 22, 0.9)' }}
+              >
+                <span className="inline-flex items-center justify-center w-6 h-6 bg-[#d96b27] text-xs font-bold text-[#f2ede4]">
+                  E
+                </span>
+                <span className="text-sm font-medium whitespace-nowrap">
+                  {s.talkPrompt}: {nearNpc.name[settings.language]}
+                </span>
+              </button>
+            </div>
+          ) : nearBoard && overlay === 'none' ? (
             <div className="fixed bottom-12 left-1/2 -translate-x-1/2 pointer-events-auto">
               <button
                 type="button"
                 onClick={() => {
                   setActiveBoardId(nearBoard.id);
                   setActiveLandmarkId(null);
+                  setActiveNpcId(null);
                   setOverlay('landmark');
                 }}
                 className="inline-flex items-center gap-3 px-5 py-2.5 border border-[#c99d4a] text-[#f2ede4] hover:bg-[#1f222a] transition-colors cursor-pointer shadow-xl"
@@ -766,10 +913,16 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   const lm = nearLandmark;
+                  const prevCompleted = new Set(saveRef.current.completedQuestIds ?? []);
                   const result = recordLandmarkDiscovery(saveRef.current, lm.id);
+                  const talkedIds = saveRef.current.talkedNpcIds ?? [];
+                  const qEval = evaluateQuestProgress(result.nextSave.discoveredIds, talkedIds);
+                  const newlyDoneQuest = qEval.completedQuestIds.find((id) => !prevCompleted.has(id));
                   const pos = engineRef.current?.getPlayerTransform();
                   const persisted: SaveData = {
                     ...result.nextSave,
+                    talkedNpcIds: talkedIds,
+                    completedQuestIds: qEval.completedQuestIds,
                     playerX: pos?.x ?? result.nextSave.playerX,
                     playerZ: pos?.z ?? result.nextSave.playerZ,
                     playerYaw: pos?.yaw ?? result.nextSave.playerYaw,
@@ -779,12 +932,20 @@ export default function App() {
                   setSavedExists(true);
                   writeSaveToStorage(persisted);
                   engineRef.current?.setDiscoveredIds(persisted.discoveredIds);
-                  engineRef.current?.playDiscoverySound();
-                  if (result.newlyDiscovered) {
-                    showToast(s.discoveredToast, lm.name[settings.language]);
+                  if (newlyDoneQuest) {
+                    const ch = PILGRIMAGE_QUESTS.find((q) => q.id === newlyDoneQuest);
+                    if (ch && ch.completionCue !== 'none') engineRef.current?.playNpcSound(ch.completionCue);
+                    else engineRef.current?.playDiscoverySound();
+                    if (ch) showToast(s.questCompleteToast, ch.title[settings.language]);
+                  } else {
+                    engineRef.current?.playDiscoverySound();
+                    if (result.newlyDiscovered) {
+                      showToast(s.discoveredToast, lm.name[settings.language]);
+                    }
                   }
                   setActiveLandmarkId(lm.id);
                   setActiveBoardId(null);
+                  setActiveNpcId(null);
                   setOverlay('landmark');
                 }}
                 className="inline-flex items-center gap-3 px-5 py-2.5 border border-[#c99d4a] text-[#f2ede4] hover:bg-[#1f222a] transition-colors cursor-pointer shadow-xl"
@@ -957,6 +1118,18 @@ export default function App() {
           landmark={activeLandmark}
           language={settings.language}
           onClose={() => setOverlay('none')}
+        />
+      )}
+
+      {overlay === 'npc' && activeNpc && (
+        <NpcDialogueModal
+          npc={activeNpc}
+          language={settings.language}
+          onPlaySound={(cue) => engineRef.current?.playNpcSound(cue)}
+          onClose={() => {
+            setActiveNpcId(null);
+            setOverlay('none');
+          }}
         />
       )}
 

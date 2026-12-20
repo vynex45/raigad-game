@@ -42,6 +42,11 @@ export interface RaigadMaterials {
   ochreFlagstoneMat: THREE.MeshStandardMaterial;
   bronzePatinaMat: THREE.MeshStandardMaterial;
   waghyaPlaqueMat: THREE.MeshStandardMaterial;
+  jambhaStone: THREE.MeshPhysicalMaterial;
+  mangaloreTile: THREE.MeshPhysicalMaterial;
+  lateritePaver: THREE.MeshPhysicalMaterial;
+  darkTeak: THREE.MeshStandardMaterial;
+  chunaPlaster: THREE.MeshStandardMaterial;
   mistTex: THREE.CanvasTexture;
   /** Shared wind time uniform driving vertex sway on foliage & grass */
   windTimeUniform: { value: number };
@@ -1118,6 +1123,327 @@ function createWaghyaPlaquePBR(maxAnisotropy: number) {
   return configureTexture(new THREE.CanvasTexture(cColor), 1, 1, true, maxAnisotropy);
 }
 
+/** Generate authentic Raigad-Konkan porous reddish-brown laterite stone (Jambha / Chira) ashlar PBR */
+function createJambhaLateritePBR(maxAnisotropy: number, repeatX = 1.6, repeatY = 1.2) {
+  const size = 512;
+  const [cColor, ctxC] = makeCanvas(size);
+  const [cHeight, ctxH] = makeCanvas(size);
+  const [cRough, ctxR] = makeCanvas(size);
+  const rand = seededRandom(6109);
+
+  // Warm dark earthy-moss recessed mortar base
+  ctxC.fillStyle = '#361f14';
+  ctxC.fillRect(0, 0, size, size);
+  ctxH.fillStyle = '#181818';
+  ctxH.fillRect(0, 0, size, size);
+  ctxR.fillStyle = '#f2f2f2';
+  ctxR.fillRect(0, 0, size, size);
+
+  const rows = 8;
+  const rowH = size / rows;
+  for (let r = 0; r < rows; r++) {
+    let x = -(r % 2) * 56;
+    while (x < size + 72) {
+      const w = 104 + rand() * 34;
+      const shade = 0.78 + rand() * 0.4;
+      const red = Math.min(205, Math.round(142 * shade + (rand() - 0.5) * 18));
+      const green = Math.min(130, Math.round(74 * shade + (rand() - 0.5) * 12));
+      const blue = Math.min(95, Math.round(46 * shade + (rand() - 0.5) * 10));
+
+      const pad = 4;
+      const bx = x + pad;
+      const by = r * rowH + pad;
+      const bw = w - pad * 2;
+      const bh = rowH - pad * 2;
+
+      ctxC.fillStyle = `rgb(${red},${green},${blue})`;
+      ctxC.fillRect(bx, by, bw, bh);
+
+      // Subtle sun-lit chisel edge & dark bottom seam
+      ctxC.fillStyle = 'rgba(235, 195, 162, 0.14)';
+      ctxC.fillRect(bx, by, bw, 3);
+      ctxC.fillStyle = 'rgba(24, 12, 8, 0.34)';
+      ctxC.fillRect(bx, by + bh - 4, bw, 4);
+
+      const hv = Math.round(168 + rand() * 62);
+      ctxH.fillStyle = `rgb(${hv},${hv},${hv})`;
+      ctxH.fillRect(bx + 2, by + 2, bw - 4, bh - 4);
+      const rv = Math.round(212 + rand() * 36);
+      ctxR.fillStyle = `rgb(${rv},${rv},${rv})`;
+      ctxR.fillRect(bx, by, bw, bh);
+
+      // Authentic honeycombed vesicular pores characteristic of Konkani jambha stone
+      for (let i = 0; i < 48; i++) {
+        const px = bx + 4 + rand() * Math.max(4, bw - 8);
+        const py = by + 4 + rand() * Math.max(4, bh - 8);
+        const pr = 1.6 + rand() * 5.2;
+        const pick = rand();
+        if (pick < 0.62) {
+          ctxC.fillStyle = 'rgba(44, 18, 10, 0.42)';
+          ctxH.fillStyle = 'rgba(40, 40, 40, 0.62)';
+        } else if (pick < 0.86) {
+          ctxC.fillStyle = 'rgba(186, 114, 72, 0.28)';
+          ctxH.fillStyle = 'rgba(230, 230, 230, 0.25)';
+        } else {
+          ctxC.fillStyle = 'rgba(72, 54, 42, 0.32)';
+          ctxH.fillStyle = 'rgba(85, 85, 85, 0.4)';
+        }
+        ctxC.beginPath();
+        ctxC.ellipse(px, py, pr * (0.8 + rand() * 0.7), pr * 0.65, rand() * Math.PI, 0, Math.PI * 2);
+        ctxC.fill();
+        ctxH.beginPath();
+        ctxH.ellipse(px, py, pr * 0.8, pr * 0.55, 0, 0, Math.PI * 2);
+        ctxH.fill();
+      }
+
+      // Subtle monsoon moss tucked along lower courses
+      if (rand() > 0.56) {
+        const mw = bw * (0.24 + rand() * 0.5);
+        ctxC.fillStyle = 'rgba(48, 66, 26, 0.46)';
+        ctxC.fillRect(bx + rand() * (bw - mw), by + bh - 10, mw, 11);
+      }
+
+      x += w;
+    }
+  }
+
+  return {
+    map: configureTexture(new THREE.CanvasTexture(cColor), repeatX, repeatY, true, maxAnisotropy),
+    normalMap: heightCanvasToNormalTexture(cHeight, 3.1, repeatX, repeatY, maxAnisotropy),
+    roughnessMap: configureTexture(new THREE.CanvasTexture(cRough), repeatX, repeatY, false, maxAnisotropy),
+  };
+}
+
+/** Generate high-res fluted handmade terracotta Mangalore roof tile PBR matching Raigad-Konkan photo */
+function createMangaloreTilePBR(maxAnisotropy: number, repeatX = 2.6, repeatY = 2.2) {
+  const size = 512;
+  const [cColor, ctxC] = makeCanvas(size);
+  const [cHeight, ctxH] = makeCanvas(size);
+  const [cRough, ctxR] = makeCanvas(size);
+  const rand = seededRandom(7731);
+
+  ctxC.fillStyle = '#2d160e';
+  ctxC.fillRect(0, 0, size, size);
+  ctxH.fillStyle = '#181818';
+  ctxH.fillRect(0, 0, size, size);
+  ctxR.fillStyle = '#d8d8d8';
+  ctxR.fillRect(0, 0, size, size);
+
+  const rows = 12;
+  const cols = 16;
+  const rw = size / cols;
+  const rh = size / rows;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const tx = c * rw;
+      const ty = r * rh;
+      const age = rand();
+      // Rich earthy burnt-clay spectrum: weathered rust, baked terracotta, soot-umber, dark moss tiles
+      let cr = Math.round(118 + age * 58);
+      let cg = Math.round(52 + age * 30);
+      let cb = Math.round(30 + age * 18);
+      if (age < 0.16) {
+        cr = Math.round(cr * 0.62);
+        cg = Math.round(cg * 0.64);
+        cb = Math.round(cb * 0.62);
+      } else if (age > 0.86) {
+        cr = Math.min(188, cr + 16);
+        cg = Math.min(102, cg + 10);
+      }
+
+      // Twin-ribbed Mangalore interlocking pan profile across tile width
+      const grad = ctxC.createLinearGradient(tx, ty, tx + rw, ty);
+      grad.addColorStop(0.0, `rgb(${Math.round(cr * 0.44)},${Math.round(cg * 0.44)},${Math.round(cb * 0.44)})`);
+      grad.addColorStop(0.18, `rgb(${Math.round(cr * 1.06)},${Math.round(cg * 1.04)},${Math.round(cb * 0.98)})`);
+      grad.addColorStop(0.36, `rgb(${Math.round(cr * 0.66)},${Math.round(cg * 0.66)},${Math.round(cb * 0.66)})`);
+      grad.addColorStop(0.54, `rgb(${Math.round(cr * 0.98)},${Math.round(cg * 0.95)},${Math.round(cb * 0.92)})`);
+      grad.addColorStop(0.76, `rgb(${Math.round(cr * 0.62)},${Math.round(cg * 0.62)},${Math.round(cb * 0.62)})`);
+      grad.addColorStop(0.92, `rgb(${Math.round(cr * 1.08)},${Math.round(cg * 1.06)},${Math.round(cb * 0.98)})`);
+      grad.addColorStop(1.0, `rgb(${Math.round(cr * 0.42)},${Math.round(cg * 0.42)},${Math.round(cb * 0.42)})`);
+      ctxC.fillStyle = grad;
+      ctxC.fillRect(tx, ty + 1, rw, rh - 2);
+
+      // Crisp dark overlap lip beneath every horizontal course
+      ctxC.fillStyle = 'rgba(14, 7, 4, 0.72)';
+      ctxC.fillRect(tx, ty + rh - 6, rw, 6);
+      ctxC.fillStyle = 'rgba(235, 165, 120, 0.14)';
+      ctxC.fillRect(tx, ty + 1, rw, 2);
+
+      // Subtle green-brown monsoon lichen streaks along ribs
+      if (rand() > 0.54) {
+        ctxC.fillStyle = 'rgba(42, 50, 22, 0.44)';
+        ctxC.fillRect(tx + rw * (0.25 + rand() * 0.4), ty, 5 + rand() * 7, rh * (0.55 + rand() * 0.45));
+      }
+
+      const hGrad = ctxH.createLinearGradient(tx, ty, tx + rw, ty);
+      hGrad.addColorStop(0.0, '#202020');
+      hGrad.addColorStop(0.18, '#f0f0f0');
+      hGrad.addColorStop(0.36, '#505050');
+      hGrad.addColorStop(0.54, '#e6e6e6');
+      hGrad.addColorStop(0.76, '#4c4c4c');
+      hGrad.addColorStop(0.92, '#efefef');
+      hGrad.addColorStop(1.0, '#1e1e1e');
+      ctxH.fillStyle = hGrad;
+      ctxH.fillRect(tx, ty, rw, rh - 5);
+      ctxH.fillStyle = '#0e0e0e';
+      ctxH.fillRect(tx, ty + rh - 5, rw, 5);
+
+      const rv = Math.round(176 + rand() * 68);
+      ctxR.fillStyle = `rgb(${rv},${rv},${rv})`;
+      ctxR.fillRect(tx, ty, rw, rh);
+    }
+  }
+
+  return {
+    map: configureTexture(new THREE.CanvasTexture(cColor), repeatX, repeatY, true, maxAnisotropy),
+    normalMap: heightCanvasToNormalTexture(cHeight, 3.2, repeatX, repeatY, maxAnisotropy),
+    roughnessMap: configureTexture(new THREE.CanvasTexture(cRough), repeatX, repeatY, false, maxAnisotropy),
+  };
+}
+
+/** Generate dressed reddish-brown laterite courtyard stone paver PBR (foreground of Konkani photo) */
+function createLateritePaverPBR(maxAnisotropy: number, repeatX = 4.5, repeatY = 3.5) {
+  const size = 512;
+  const [cColor, ctxC] = makeCanvas(size);
+  const [cHeight, ctxH] = makeCanvas(size);
+  const [cRough, ctxR] = makeCanvas(size);
+  const rand = seededRandom(4812);
+
+  ctxC.fillStyle = '#3c2a1c';
+  ctxC.fillRect(0, 0, size, size);
+  ctxH.fillStyle = '#181818';
+  ctxH.fillRect(0, 0, size, size);
+  ctxR.fillStyle = '#f2f2f2';
+  ctxR.fillRect(0, 0, size, size);
+
+  const rows = 8;
+  const cols = 6;
+  const rowH = size / rows;
+  const colW = size / cols;
+
+  for (let r = 0; r < rows; r++) {
+    const offset = (r % 2) * (colW * 0.5);
+    for (let c = -1; c <= cols; c++) {
+      const bx = c * colW + offset + 3;
+      const by = r * rowH + 3;
+      const bw = colW - 6;
+      const bh = rowH - 6;
+      const tone = 0.8 + rand() * 0.34;
+      const red = Math.round(136 * tone);
+      const green = Math.round(92 * tone);
+      const blue = Math.round(64 * tone);
+
+      ctxC.fillStyle = `rgb(${red},${green},${blue})`;
+      ctxC.fillRect(bx, by, bw, bh);
+      // Warm dusty patina & dark pores
+      for (let i = 0; i < 22; i++) {
+        const px = bx + rand() * Math.max(4, bw - 8);
+        const py = by + rand() * Math.max(4, bh - 8);
+        ctxC.fillStyle = rand() > 0.45 ? 'rgba(54, 28, 16, 0.25)' : 'rgba(218, 186, 152, 0.14)';
+        ctxC.fillRect(px, py, 3 + rand() * 10, 2 + rand() * 6);
+      }
+      if (rand() > 0.52) {
+        ctxC.fillStyle = 'rgba(56, 76, 30, 0.4)';
+        ctxC.fillRect(bx, by + bh - 6, bw * (0.25 + rand() * 0.5), 7);
+      }
+      const hv = Math.round(166 + rand() * 62);
+      ctxH.fillStyle = `rgb(${hv},${hv},${hv})`;
+      ctxH.fillRect(bx + 2, by + 2, bw - 4, bh - 4);
+      const rv = Math.round(188 + rand() * 54);
+      ctxR.fillStyle = `rgb(${rv},${rv},${rv})`;
+      ctxR.fillRect(bx, by, bw, bh);
+    }
+  }
+
+  return {
+    map: configureTexture(new THREE.CanvasTexture(cColor), repeatX, repeatY, true, maxAnisotropy),
+    normalMap: heightCanvasToNormalTexture(cHeight, 2.4, repeatX, repeatY, maxAnisotropy),
+    roughnessMap: configureTexture(new THREE.CanvasTexture(cRough), repeatX, repeatY, false, maxAnisotropy),
+  };
+}
+
+/** Generate oiled dark aged Konkani teak timber PBR (pillars, rafters, carved doors, shutters) */
+function createDarkTeakPBR(maxAnisotropy: number) {
+  const size = 256;
+  const [cColor, ctxC] = makeCanvas(size);
+  const [cHeight, ctxH] = makeCanvas(size);
+  const rand = seededRandom(9923);
+
+  ctxC.fillStyle = '#362115';
+  ctxC.fillRect(0, 0, size, size);
+  ctxH.fillStyle = '#808080';
+  ctxH.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 160; i++) {
+    const x = rand() * size;
+    const w = 1 + rand() * 4;
+    const shade = rand();
+    const r = Math.round(34 + shade * 42);
+    const g = Math.round(20 + shade * 26);
+    const b = Math.round(12 + shade * 16);
+    ctxC.fillStyle = `rgba(${r},${g},${b},0.65)`;
+    ctxC.fillRect(x, 0, w, size);
+    const hv = Math.round(90 + shade * 110);
+    ctxH.fillStyle = `rgb(${hv},${hv},${hv})`;
+    ctxH.fillRect(x, 0, w, size);
+  }
+  // Subtle wood plank seams
+  for (let p = 0; p < 4; p++) {
+    const px = p * (size / 4);
+    ctxC.fillStyle = 'rgba(14,8,4,0.55)';
+    ctxC.fillRect(px, 0, 2, size);
+    ctxH.fillStyle = '#181818';
+    ctxH.fillRect(px, 0, 2, size);
+  }
+
+  return {
+    map: configureTexture(new THREE.CanvasTexture(cColor), 1.5, 1.5, true, maxAnisotropy),
+    normalMap: heightCanvasToNormalTexture(cHeight, 1.9, 1.5, 1.5, maxAnisotropy),
+  };
+}
+
+/** Generate warm weathered off-white Konkani chuna limewash with subtle damp eave & red-soil base stains */
+function createChunaPlasterPBR(maxAnisotropy: number) {
+  const size = 256;
+  const [cColor, ctxC] = makeCanvas(size);
+  const [cHeight, ctxH] = makeCanvas(size);
+  const imgC = ctxC.createImageData(size, size);
+  const imgH = ctxH.createImageData(size, size);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const v = y / size;
+      const n1 = tileableFbm(u, v, 5, 4, 839);
+      const n2 = tileableFbm(u, v, 14, 3, 257);
+      const bottomSplash = Math.pow(Math.max(0, v - 0.62) / 0.38, 1.9) * 0.42;
+      const topShade = Math.pow(Math.max(0, 0.16 - v) / 0.16, 1.8) * 0.18;
+      const base = 212 + (n1 - 0.5) * 28 + (n2 - 0.5) * 14;
+      const r = Math.max(85, Math.min(238, Math.round(base * (1 - topShade - bottomSplash * 0.22) + bottomSplash * 28)));
+      const g = Math.max(72, Math.min(230, Math.round((base - 8) * (1 - topShade - bottomSplash * 0.44))));
+      const b = Math.max(58, Math.min(214, Math.round((base - 22) * (1 - topShade - bottomSplash * 0.58))));
+      const i = (y * size + x) * 4;
+      imgC.data[i] = r;
+      imgC.data[i + 1] = g;
+      imgC.data[i + 2] = b;
+      imgC.data[i + 3] = 255;
+      const hv = Math.round(108 + n2 * 105);
+      imgH.data[i] = hv;
+      imgH.data[i + 1] = hv;
+      imgH.data[i + 2] = hv;
+      imgH.data[i + 3] = 255;
+    }
+  }
+  ctxC.putImageData(imgC, 0, 0);
+  ctxH.putImageData(imgH, 0, 0);
+
+  return {
+    map: configureTexture(new THREE.CanvasTexture(cColor), 1.6, 1.0, true, maxAnisotropy),
+    normalMap: heightCanvasToNormalTexture(cHeight, 1.0, 1.6, 1.0, maxAnisotropy),
+  };
+}
+
 export function createRaigadMaterials(renderer: THREE.WebGLRenderer): RaigadMaterials {
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const textures: THREE.Texture[] = [];
@@ -1145,11 +1471,29 @@ export function createRaigadMaterials(renderer: THREE.WebGLRenderer): RaigadMate
   const ganeshpatti = createGaneshpattiPBR(maxAniso);
   const limeRubble = createLimeRubblePBR(maxAniso);
   const waghyaPlaqueTex = createWaghyaPlaquePBR(maxAniso);
+  const jambha = createJambhaLateritePBR(maxAniso, 1.6, 1.2);
+  const mangalore = createMangaloreTilePBR(maxAniso, 2.5, 2.0);
+  const latPaver = createLateritePaverPBR(maxAniso, 4.5, 3.5);
+  const dTeak = createDarkTeakPBR(maxAniso);
+  const chuna = createChunaPlasterPBR(maxAniso);
 
   textures.push(
     limeRubble.map,
     limeRubble.normalMap,
     waghyaPlaqueTex,
+    jambha.map,
+    jambha.normalMap,
+    jambha.roughnessMap,
+    mangalore.map,
+    mangalore.normalMap,
+    mangalore.roughnessMap,
+    latPaver.map,
+    latPaver.normalMap,
+    latPaver.roughnessMap,
+    dTeak.map,
+    dTeak.normalMap,
+    chuna.map,
+    chuna.normalMap,
     basalt.map,
     basalt.normalMap,
     basalt.roughnessMap,
@@ -1484,7 +1828,6 @@ export function createRaigadMaterials(renderer: THREE.WebGLRenderer): RaigadMate
             ? max(abs(cUv.x), abs(cUv.y))
             : length(cUv);
           if (uIsRect < 0.5 && edgeDist > 1.02) discard;
-          if (uIsRect < 0.5 && edgeDist > 1.02) discard;
 
           vec3 deepCol = mix(vec3(0.035, 0.145, 0.165), vec3(0.06, 0.21, 0.22), 0.5 + 0.5 * sin(wp.x * 0.12 + wp.y * 0.09));
           vec3 shallowCol = vec3(0.11, 0.27, 0.24);
@@ -1616,6 +1959,15 @@ export function createRaigadMaterials(renderer: THREE.WebGLRenderer): RaigadMate
 
     lateriteEarth.roughness = 0.96 - w * 0.28;
     lateriteEarth.color.setHex(0xc2b2a0).multiplyScalar(1 - w * 0.28);
+    jambhaStone.roughness = 0.94 - w * 0.36;
+    jambhaStone.clearcoat = w * 0.42;
+    jambhaStone.color.setHex(0xe8d9ce).multiplyScalar(1 - w * 0.28);
+    mangaloreTile.roughness = 0.86 - w * 0.42;
+    mangaloreTile.clearcoat = w * 0.5;
+    mangaloreTile.color.setHex(0xdfd2c6).multiplyScalar(1 - w * 0.3);
+    lateritePaver.roughness = 0.9 - w * 0.48;
+    lateritePaver.clearcoat = w * 0.52;
+    lateritePaver.color.setHex(0xdfcec0).multiplyScalar(1 - w * 0.32);
     terrain.roughness = 0.95 - w * 0.24;
     terrain.envMapIntensity = 0.32 + w * 0.2;
   };
@@ -1656,6 +2008,65 @@ export function createRaigadMaterials(renderer: THREE.WebGLRenderer): RaigadMate
     envMapIntensity: 0.42,
   });
 
+  const jambhaStone = new THREE.MeshPhysicalMaterial({
+    color: 0xe8d9ce,
+    map: jambha.map,
+    normalMap: jambha.normalMap,
+    normalScale: new THREE.Vector2(1.35, 1.35),
+    roughnessMap: jambha.roughnessMap,
+    roughness: 0.94,
+    metalness: 0.02,
+    clearcoat: 0,
+    clearcoatRoughness: 0.24,
+    envMapIntensity: 0.4,
+  });
+
+  const mangaloreTile = new THREE.MeshPhysicalMaterial({
+    color: 0xdfd2c6,
+    map: mangalore.map,
+    normalMap: mangalore.normalMap,
+    normalScale: new THREE.Vector2(1.45, 1.45),
+    roughnessMap: mangalore.roughnessMap,
+    roughness: 0.86,
+    metalness: 0.03,
+    clearcoat: 0,
+    clearcoatRoughness: 0.2,
+    envMapIntensity: 0.46,
+  });
+
+  const lateritePaver = new THREE.MeshPhysicalMaterial({
+    color: 0xdfcec0,
+    map: latPaver.map,
+    normalMap: latPaver.normalMap,
+    normalScale: new THREE.Vector2(1.2, 1.2),
+    roughnessMap: latPaver.roughnessMap,
+    roughness: 0.9,
+    metalness: 0.03,
+    clearcoat: 0,
+    clearcoatRoughness: 0.18,
+    envMapIntensity: 0.44,
+  });
+
+  const darkTeak = new THREE.MeshStandardMaterial({
+    color: 0xdcc5b0,
+    map: dTeak.map,
+    normalMap: dTeak.normalMap,
+    normalScale: new THREE.Vector2(1.1, 1.1),
+    roughness: 0.72,
+    metalness: 0.05,
+    envMapIntensity: 0.52,
+  });
+
+  const chunaPlaster = new THREE.MeshStandardMaterial({
+    color: 0xeee8dc,
+    map: chuna.map,
+    normalMap: chuna.normalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.92,
+    metalness: 0.01,
+    envMapIntensity: 0.34,
+  });
+
   const allMaterials: THREE.Material[] = [
     basaltWall,
     basaltDark,
@@ -1688,6 +2099,11 @@ export function createRaigadMaterials(renderer: THREE.WebGLRenderer): RaigadMate
     ochreFlagstoneMat,
     bronzePatinaMat,
     waghyaPlaqueMat,
+    jambhaStone,
+    mangaloreTile,
+    lateritePaver,
+    darkTeak,
+    chunaPlaster,
   ];
 
   return {
@@ -1723,6 +2139,11 @@ export function createRaigadMaterials(renderer: THREE.WebGLRenderer): RaigadMate
     ochreFlagstoneMat,
     bronzePatinaMat,
     waghyaPlaqueMat,
+    jambhaStone,
+    mangaloreTile,
+    lateritePaver,
+    darkTeak,
+    chunaPlaster,
     mistTex,
     windTimeUniform,
     setWetness,

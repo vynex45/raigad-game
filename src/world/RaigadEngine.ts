@@ -25,16 +25,27 @@ import {
   resolvePlayerPosition,
   worldToLatLng,
 } from '../game/terrain';
-import type { CameraView, GameMode, GameSettings, HudSnapshot, LandmarkId, SurfaceType } from '../game/types';
+import { findNearestNpc, type NpcId, type NpcSoundCue } from '../game/npcs';
+import type {
+  CameraView,
+  GameMode,
+  GameSettings,
+  GraphicsQuality,
+  HudSnapshot,
+  LandmarkId,
+  SurfaceType,
+} from '../game/types';
 import { RaigadAudio } from './audio';
 import { createPlayerCharacter, type PlayerRig } from './character';
 import { buildRaigadWorld, type WorldBuildResult } from './geometry';
+import { buildLivingFort, type LivingFortSystem } from './livingFort';
 import { createRaigadMaterials, type RaigadMaterials } from './textures';
 
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
   onInteract: (landmarkId: LandmarkId) => void;
   onReadInfoBoard?: (boardId: InfoBoardId) => void;
+  onTalkNpc?: (npcId: NpcId) => void;
   onCollectRelic?: (collectibleId: CollectibleId) => void;
   onWaterRefill?: () => void;
   onWaterEmpty?: () => void;
@@ -112,6 +123,7 @@ export class RaigadEngine {
   private camera: THREE.PerspectiveCamera;
   private mats: RaigadMaterials;
   private world: WorldBuildResult;
+  private livingFort: LivingFortSystem;
   private player: PlayerRig;
   private audio = new RaigadAudio();
 
@@ -127,6 +139,8 @@ export class RaigadEngine {
   private rainPoints: THREE.Points;
   private rainPositions: Float32Array;
   private rainMat: THREE.PointsMaterial;
+  private readonly rainCount = 900;
+  private appliedQuality: GraphicsQuality | null = null;
   private wetness = 0;
 
   private mode: GameMode = 'title';
@@ -134,6 +148,7 @@ export class RaigadEngine {
   private discoveredSet = new Set<LandmarkId>();
   private collectedSet = new Set<CollectibleId>();
   private nextLandmarkId: LandmarkId | null = null;
+  private activeQuestTargetNpcId: NpcId | null = null;
   private modalOpen = false;
 
   // Step 3 gameplay state
@@ -448,6 +463,10 @@ export class RaigadEngine {
     this.world = buildRaigadWorld(this.mats);
     this.scene.add(this.world.group);
 
+    // Living fort: animated guards, villagers, Nagarkhana drummer, merchant & priest
+    this.livingFort = buildLivingFort(this.mats);
+    this.scene.add(this.livingFort.group);
+
     // Build articulated third-person Maratha explorer
     this.player = createPlayerCharacter(this.mats);
     this.player.root.position.set(this.px, this.py, this.pz);
@@ -455,9 +474,8 @@ export class RaigadEngine {
     this.scene.add(this.player.root);
 
     // Monsoon rain particle buffer (pre-allocated zero-GC)
-    const rainCount = 900;
-    this.rainPositions = new Float32Array(rainCount * 3);
-    for (let i = 0; i < rainCount; i++) {
+    this.rainPositions = new Float32Array(this.rainCount * 3);
+    for (let i = 0; i < this.rainCount; i++) {
       this.rainPositions[i * 3] = (Math.random() - 0.5) * 65;
       this.rainPositions[i * 3 + 1] = Math.random() * 28;
       this.rainPositions[i * 3 + 2] = (Math.random() - 0.5) * 65;
@@ -487,6 +505,7 @@ export class RaigadEngine {
     this.rainPoints = new THREE.Points(rainGeo, this.rainMat);
     this.scene.add(this.rainPoints);
 
+    this.applyQualityPreset(initialSettings.graphicsQuality ?? 'high');
     this.applyAtmosphere(0);
     this.audio.setVolume(initialSettings.volume, initialSettings.muted);
     this.audio.setWeather(initialSettings.weather);
@@ -576,13 +595,18 @@ export class RaigadEngine {
         this.drinkWater();
       }
       if (code === 'KeyE') {
-        const board = findNearestInfoBoard(this.px, this.pz);
-        if (board) {
-          this.callbacks.onReadInfoBoard?.(board.id);
+        const npc = findNearestNpc(this.px, this.pz);
+        if (npc) {
+          this.callbacks.onTalkNpc?.(npc.id);
         } else {
-          const near = getNearestLandmark(this.px, this.pz, true);
-          if (near.landmark) {
-            this.callbacks.onInteract(near.landmark.id);
+          const board = findNearestInfoBoard(this.px, this.pz);
+          if (board) {
+            this.callbacks.onReadInfoBoard?.(board.id);
+          } else {
+            const near = getNearestLandmark(this.px, this.pz, true);
+            if (near.landmark) {
+              this.callbacks.onInteract(near.landmark.id);
+            }
           }
         }
       }
@@ -715,7 +739,54 @@ export class RaigadEngine {
     this.currentTimeOfDay = next.timeOfDay;
     this.audio.setVolume(next.volume, next.muted);
     this.audio.setWeather(next.weather);
+    this.applyQualityPreset(next.graphicsQuality ?? 'high');
     this.applyAtmosphere(0);
+  }
+
+  private applyQualityPreset(quality: GraphicsQuality): void {
+    if (this.appliedQuality === quality) return;
+    this.appliedQuality = quality;
+    const w = this.container.clientWidth || window.innerWidth || 1280;
+    const h = this.container.clientHeight || window.innerHeight || 720;
+
+    if (quality === 'low') {
+      this.renderer.setPixelRatio(1);
+      this.renderer.shadowMap.enabled = false;
+      this.sunLight.castShadow = false;
+      if (this.bloomPass) this.bloomPass.enabled = false;
+      this.rainPoints.geometry.setDrawRange(0, Math.floor(this.rainCount * 0.28));
+    } else if (quality === 'medium') {
+      this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.25));
+      if (!this.isSoftwareGl) {
+        this.renderer.shadowMap.enabled = true;
+        this.sunLight.castShadow = true;
+        if (this.sunLight.shadow.mapSize.x !== 1024) {
+          this.sunLight.shadow.mapSize.set(1024, 1024);
+          this.sunLight.shadow.map?.dispose();
+          this.sunLight.shadow.map = null;
+        }
+      }
+      if (this.bloomPass) this.bloomPass.enabled = false;
+      this.rainPoints.geometry.setDrawRange(0, Math.floor(this.rainCount * 0.62));
+    } else {
+      this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+      if (!this.isSoftwareGl) {
+        this.renderer.shadowMap.enabled = true;
+        this.sunLight.castShadow = true;
+        if (this.sunLight.shadow.mapSize.x !== 2048) {
+          this.sunLight.shadow.mapSize.set(2048, 2048);
+          this.sunLight.shadow.map?.dispose();
+          this.sunLight.shadow.map = null;
+        }
+      }
+      if (this.bloomPass) this.bloomPass.enabled = true;
+      this.rainPoints.geometry.setDrawRange(0, this.rainCount);
+    }
+
+    this.renderer.setSize(w, h);
+    if (this.composer) {
+      this.composer.setSize(w, h);
+    }
   }
 
   setDiscoveredIds(ids: LandmarkId[]): void {
@@ -754,6 +825,10 @@ export class RaigadEngine {
 
   setNextLandmarkId(id: LandmarkId | null): void {
     this.nextLandmarkId = id;
+  }
+
+  setActiveQuestTargetNpcId(npcId: NpcId | null): void {
+    this.activeQuestTargetNpcId = npcId;
   }
 
   setPhotoMode(enabled: boolean): void {
@@ -796,6 +871,18 @@ export class RaigadEngine {
     this.audio.playDiscoveryChime();
   }
 
+  playNpcSound(cue: NpcSoundCue): void {
+    if (cue === 'none') return;
+    this.audio.unlock();
+    if (cue === 'bell') {
+      this.audio.playTempleBell(0.95);
+    } else if (cue === 'nagara') {
+      this.audio.playNagaraDrums(0.95);
+    } else if (cue === 'tutari') {
+      this.audio.playTutariCall(0.9);
+    }
+  }
+
   teleportTo(x: number, z: number, yaw: number): void {
     this.px = x;
     this.pz = z;
@@ -819,6 +906,11 @@ export class RaigadEngine {
     this.camCurrentLook.set(this.px, this.py + 1.85, this.pz);
     this.camera.position.copy(this.camCurrentPos);
     this.camera.lookAt(this.camCurrentLook);
+    this.livingFort.update(0, this.elapsed, this.px, this.pz, this.activeQuestTargetNpcId);
+    if (!this.disposed) {
+      if (this.composer) this.composer.render();
+      else this.renderer.render(this.scene, this.camera);
+    }
     this.emitHud();
   }
 
@@ -920,7 +1012,18 @@ export class RaigadEngine {
       const d = Math.hypot(this.px - wf.x, this.pz - wf.z);
       if (d < distToWaterfall) distToWaterfall = d;
     }
-    this.audio.update(this.elapsed, distToLake, this.mode === 'paused', distToTemple, distToWaterfall);
+    const distToNagarkhana = Math.hypot(this.px - 19.2, this.pz - 6.2);
+    this.audio.update(
+      this.elapsed,
+      distToLake,
+      this.mode === 'paused',
+      distToTemple,
+      distToWaterfall,
+      distToNagarkhana,
+    );
+
+    // Update animated historical guards, villagers, drummer & quest target beacon
+    this.livingFort.update(dt, this.elapsed, this.px, this.pz, this.activeQuestTargetNpcId);
 
     // Hide character mesh during first-person view so head/shield never clip camera
     this.player.root.visible = !(this.mode === 'playing' && !this.photoMode && this.cameraView === 'first');
@@ -945,6 +1048,7 @@ export class RaigadEngine {
     const nearestAny = getNearestLandmark(this.px, this.pz, false);
     const nearRest = findNearestRestPoint(this.px, this.pz);
     const nearBoard = findNearestInfoBoard(this.px, this.pz);
+    const nearNpc = findNearestNpc(this.px, this.pz);
     const gps = worldToLatLng(this.px, this.pz);
     const wantsRun = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     this.callbacks.onHudUpdate({
@@ -971,6 +1075,7 @@ export class RaigadEngine {
       hydrationBoostActive: this.hydrationBoostTimer > 0,
       nearestLandmarkId: nearTrigger.landmark?.id ?? null,
       nearestInfoBoardId: nearBoard?.id ?? null,
+      nearestNpcId: nearNpc?.id ?? null,
       nearestDistance: nearestAny.distance,
       regionNameId: nearestAny.distance < 26 ? nearestAny.landmark?.id ?? null : null,
     });
@@ -1348,28 +1453,6 @@ export class RaigadEngine {
         .multiplyScalar(0.32 + dayFactor * 0.68);
     }
 
-    // Sync custom GLSL water shader uniforms to live sky, sun, fog & monsoon rain
-    const wu = this.mats.waterUniforms;
-    wu.uSunDir.value.copy(_sunDir);
-    wu.uSunColor.value.copy(_sunColor);
-    wu.uSkyZenith.value.copy(_skyZenith);
-    wu.uSkyHorizon.value.copy(_skyHorizon);
-    wu.uFogColor.value.copy(_fogColor);
-    wu.uFogDensity.value = fog.density;
-    wu.uRain.value = this.wetness;
-
-    // Tint & billow cloud-level valley mist decks smoothly with weather & golden-hour sunlight
-    if (this.world?.mistMat) {
-      const targetMistOpacity = isMonsoon ? 0.62 : isMist ? 0.54 : 0.28;
-      this.world.mistMat.opacity = dt > 0
-        ? THREE.MathUtils.lerp(this.world.mistMat.opacity, targetMistOpacity, 1 - Math.exp(-2.2 * dt))
-        : targetMistOpacity;
-      this.world.mistMat.color
-        .setHex(isMonsoon ? 0xb4c2ca : 0xeaf2f6)
-        .lerp(_sunColor, twilight * 0.42)
-        .multiplyScalar(0.32 + dayFactor * 0.68);
-    }
-
     // Night stars visibility
     const starMat = this.stars.material as THREE.PointsMaterial;
     starMat.opacity = isMonsoon ? 0 : Math.max(0, 1 - dayFactor * 2.4) * 0.9;
@@ -1526,6 +1609,7 @@ export class RaigadEngine {
 
     this.audio.dispose();
     this.player.dispose();
+    this.livingFort.dispose();
     this.world.dispose();
     this.mats.dispose();
     this.skyMat.dispose();

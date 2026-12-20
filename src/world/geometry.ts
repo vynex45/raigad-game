@@ -2946,36 +2946,6 @@ function buildVegetationAndRocks(mats: RaigadMaterials): THREE.Group {
     g.add(flowerInst);
   }
 
-  // Wild Sahyadri flowering weeds (monsoon purple-violet karvi & golden wild marigolds)
-  if (flowerTransforms.length > 0) {
-    const flowerGeo = new THREE.DodecahedronGeometry(0.14, 0);
-    const flowerMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.82,
-      metalness: 0.02,
-      envMapIntensity: 0.28,
-    });
-    const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerTransforms.length);
-    flowerTransforms.forEach((ft, i) => {
-      dummy.position.set(ft.x, ft.y + 0.24 * ft.s, ft.z);
-      dummy.rotation.set(0, ft.tint * Math.PI * 2, 0);
-      dummy.scale.set(ft.s, ft.s * 0.75, ft.s);
-      dummy.updateMatrix();
-      flowerInst.setMatrixAt(i, dummy.matrix);
-      // Alternate subtle violet-blue Karvi & warm yellow wildflower accents
-      if (ft.tint < 0.55) {
-        color.setHex(0x886eb8).offsetHSL(0, (ft.tint - 0.25) * 0.15, (ft.tint - 0.25) * 0.12);
-      } else {
-        color.setHex(0xdcb448).offsetHSL(0, 0, (ft.tint - 0.75) * 0.14);
-      }
-      flowerInst.setColorAt(i, color);
-    });
-    flowerInst.instanceMatrix.needsUpdate = true;
-    if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true;
-    flowerInst.computeBoundingSphere();
-    g.add(flowerInst);
-  }
-
   // Instanced Sahyadri natural volcanic basalt boulders (using terrain normal map, zero brick joints)
   const rockGeo = new THREE.DodecahedronGeometry(0.95, 1);
   const rp = rockGeo.attributes.position as THREE.BufferAttribute;

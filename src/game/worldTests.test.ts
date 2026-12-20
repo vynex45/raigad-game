@@ -19,6 +19,8 @@ import {
 } from './gameplay';
 import { ACHIEVEMENTS, LAKE_DEFS, LANDMARKS, RAIGAD_SPAWN } from './landmarks';
 import { formatTimeClock, getStrings } from './localization';
+import { FORT_NPCS, findNearestNpc } from './npcs';
+import { PILGRIMAGE_QUESTS, evaluateQuestProgress } from './quests';
 import {
   createDefaultSave,
   evaluateAchievements,
@@ -263,4 +265,53 @@ test('Step 3 collectibles, bilingual info boards, rest points, and collectedIds 
   save.collectedIds = ['hon_village', 'seal_raj_sabha'];
   const parsed = parseSaveData(JSON.stringify(save));
   assert.deepEqual(parsed?.collectedIds, ['hon_village', 'seal_raj_sabha']);
+});
+
+test('Phase C living fort NPCs have bilingual lore, walkable posts, and nearest lookup', () => {
+  assert.equal(FORT_NPCS.length, 10);
+  const ids = new Set<string>();
+  for (const npc of FORT_NPCS) {
+    assert.ok(!ids.has(npc.id), `duplicate npc id ${npc.id}`);
+    ids.add(npc.id);
+    assert.ok(npc.name.en.length > 0 && npc.name.mr.length > 0);
+    assert.ok(npc.title.en.length > 0 && npc.title.mr.length > 0);
+    assert.ok(npc.greeting.en.length > 10 && npc.greeting.mr.length > 10);
+    assert.ok(npc.lore.en.length > 10 && npc.lore.mr.length > 10);
+    assert.ok(isWalkable(npc.x, npc.z), `npc ${npc.id} at (${npc.x}, ${npc.z}) must be walkable`);
+  }
+
+  assert.equal(findNearestNpc(-25.8, 148.2)?.id, 'village_elder');
+  assert.equal(findNearestNpc(19.2, 6.2)?.soundCue, 'nagara');
+  assert.equal(findNearestNpc(-25.4, 75.8)?.soundCue, 'tutari');
+  assert.equal(findNearestNpc(52.8, -25.2)?.soundCue, 'bell');
+  assert.equal(findNearestNpc(0, 200), null);
+});
+
+test('Phase C pilgrimage quests advance deterministically and persist settings/progress', () => {
+  assert.equal(PILGRIMAGE_QUESTS.length, 5);
+  const q0 = evaluateQuestProgress([], []);
+  assert.equal(q0.activeQuest?.id, 'quest_village_call');
+  assert.equal(q0.activeObjective?.kind, 'talk');
+  assert.equal(q0.completedQuestIds.length, 0);
+
+  const q1 = evaluateQuestProgress(['chit_darwaja'], ['village_elder']);
+  assert.deepEqual(q1.completedQuestIds, ['quest_village_call']);
+  assert.equal(q1.activeQuest?.id, 'quest_gates_citadel');
+  assert.equal(q1.allComplete, false);
+
+  const allLandmarks = LANDMARKS.map((l) => l.id);
+  const allNpcs = FORT_NPCS.map((n) => n.id);
+  const qAll = evaluateQuestProgress(allLandmarks, allNpcs);
+  assert.equal(qAll.completedQuestIds.length, 5);
+  assert.equal(qAll.allComplete, true);
+  assert.equal(qAll.activeQuest, null);
+
+  const save = createDefaultSave();
+  save.settings.graphicsQuality = 'medium';
+  save.talkedNpcIds = ['village_elder', 'maha_captain'];
+  save.completedQuestIds = ['quest_village_call'];
+  const parsed = parseSaveData(JSON.stringify(save));
+  assert.equal(parsed?.settings.graphicsQuality, 'medium');
+  assert.deepEqual(parsed?.talkedNpcIds, ['village_elder', 'maha_captain']);
+  assert.deepEqual(parsed?.completedQuestIds, ['quest_village_call']);
 });

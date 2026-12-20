@@ -4,13 +4,15 @@ export type WeatherMode = 'clear' | 'mist' | 'monsoon';
 
 export type GameMode = 'title' | 'playing' | 'paused';
 
-export type OverlayPanel = 'none' | 'archive' | 'settings' | 'landmark' | 'routes';
+export type OverlayPanel = 'none' | 'archive' | 'settings' | 'landmark' | 'routes' | 'npc';
 
 export type AscentRouteId = 'steps' | 'trek';
 
 export type CameraView = 'third' | 'first';
 
 export type SurfaceType = 'stone' | 'mud' | 'wet';
+
+export type GraphicsQuality = 'low' | 'medium' | 'high';
 
 export type LandmarkId =
   | 'raigad_village'
@@ -73,6 +75,7 @@ export interface GameSettings {
   language: Language;
   timeOfDay: number; // 0..24 hours
   weather: WeatherMode;
+  graphicsQuality: GraphicsQuality;
   mouseSensitivity: number; // 0.4..2.0
   muted: boolean;
   volume: number; // 0..1
@@ -84,6 +87,8 @@ export interface SaveData {
   discoveredIds: LandmarkId[];
   unlockedAchievements: string[];
   collectedIds?: string[];
+  talkedNpcIds?: string[];
+  completedQuestIds?: string[];
   playerX: number;
   playerZ: number;
   playerYaw: number;
@@ -115,6 +120,7 @@ export interface HudSnapshot {
   hydrationBoostActive: boolean;
   nearestLandmarkId: LandmarkId | null;
   nearestInfoBoardId: string | null;
+  nearestNpcId: string | null;
   nearestDistance: number;
   regionNameId: LandmarkId | null;
 }

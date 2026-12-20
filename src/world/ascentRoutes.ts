@@ -2,6 +2,15 @@ import * as THREE from 'three';
 import { TREK_ROUTE_WAYPOINTS } from '../game/ascent';
 import { getTerrainHeight } from '../game/terrain';
 import type { AnimatedFlag, TorchFlame } from './geometry';
+import {
+  buildBananaClump,
+  buildCoconutPalm,
+  buildKonkaniGazebo,
+  buildKonkaniHouse,
+  buildLotusPond,
+  buildMangoTree,
+  buildTulsiVrindavan,
+} from './konkaniVillage';
 import type { RaigadMaterials } from './textures';
 
 /** Helper to paint a crisp bilingual canvas signpost plaque (zero external assets). */
@@ -29,141 +38,6 @@ function createSignTexture(title: string, subtitle: string, accent = '#d96b27'):
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
-}
-
-/** Build a traditional Konkani-Maratha tiled village house with verandah pillars. */
-function buildVillageHouse(
-  mats: RaigadMaterials,
-  w: number,
-  d: number,
-  h: number,
-  roofMat: THREE.Material,
-  warmWindowMat: THREE.Material,
-): THREE.Group {
-  const g = new THREE.Group();
-
-  // Solid basalt plinth anchored below valley floor
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 1.2, 2.6, d + 2.2), mats.basaltDark);
-  plinth.position.set(0, -0.75, 0.5);
-  plinth.receiveShadow = true;
-  g.add(plinth);
-
-  // Lime-plastered walls
-  const walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats.limePlaster);
-  walls.position.set(0, 0.55 + h / 2, 0);
-  walls.castShadow = true;
-  walls.receiveShadow = true;
-  g.add(walls);
-
-  // Front verandah teak columns
-  const postCount = Math.max(2, Math.round(w / 2.6) + 1);
-  for (let i = 0; i < postCount; i++) {
-    const t = postCount === 1 ? 0 : i / (postCount - 1) - 0.5;
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, h * 0.92, 0.18), mats.teakWood);
-    post.position.set(t * (w - 0.5), 0.55 + h * 0.46, d / 2 + 1.1);
-    g.add(post);
-  }
-
-  // Sloped terracotta Mangalore-tile gable roof
-  const roofShape = new THREE.Shape();
-  roofShape.moveTo(-(d / 2 + 1.6), 0);
-  roofShape.lineTo(0, 1.9);
-  roofShape.lineTo(d / 2 + 1.8, -0.15);
-  roofShape.lineTo(d / 2 + 1.8, -0.42);
-  roofShape.lineTo(0, 1.62);
-  roofShape.lineTo(-(d / 2 + 1.6), -0.25);
-  roofShape.closePath();
-  const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: w + 1.2, bevelEnabled: false });
-  roofGeo.rotateY(Math.PI / 2);
-  roofGeo.translate(-(w + 1.2) / 2, 0.55 + h - 0.1, 0);
-  const roof = new THREE.Mesh(roofGeo, roofMat);
-  roof.castShadow = true;
-  roof.receiveShadow = true;
-  g.add(roof);
-
-  // Scalloped barrel ridge-cap tiles crowning Mangalore gable apex
-  for (let rx = -w / 2 - 0.35; rx <= w / 2 + 0.35; rx += 0.58) {
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.54, 8), mats.terracottaRoof);
-    cap.rotation.z = Math.PI / 2;
-    cap.position.set(rx, 0.55 + h + 1.78, 0);
-    g.add(cap);
-  }
-
-  // Timber eave fascia boards framing the overhanging verandah roof
-  const fasciaF = new THREE.Mesh(new THREE.BoxGeometry(w + 1.24, 0.18, 0.08), mats.teakWood);
-  fasciaF.position.set(0, 0.55 + h - 0.35, d / 2 + 1.78);
-  g.add(fasciaF);
-  const fasciaB = new THREE.Mesh(new THREE.BoxGeometry(w + 1.24, 0.18, 0.08), mats.teakWood);
-  fasciaB.position.set(0, 0.55 + h - 0.35, -(d / 2 + 1.58));
-  g.add(fasciaB);
-
-  // Subtle clay-capped basalt kitchen chimney on Konkani roof slope
-  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.15, 0.48), mats.basaltWall);
-  chimney.position.set(w * 0.28, 0.55 + h + 1.4, -d * 0.22);
-  chimney.castShadow = true;
-  g.add(chimney);
-  const chimCap = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.68), mats.basaltDark);
-  chimCap.position.set(w * 0.28, 0.55 + h + 2.02, -d * 0.22);
-  g.add(chimCap);
-
-  // Recessed stone entrance step, dark door frame, teak door & iron latch bar
-  const entryStep = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.26, 0.65), mats.carvedStone);
-  entryStep.position.set(0, 0.58, d / 2 + 0.35);
-  entryStep.receiveShadow = true;
-  g.add(entryStep);
-  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.38, 2.18, 0.16), mats.basaltDark);
-  doorFrame.position.set(0, 1.62, d / 2 + 0.02);
-  g.add(doorFrame);
-  const door = new THREE.Mesh(new THREE.BoxGeometry(1.12, 1.98, 0.14), mats.teakWood);
-  door.position.set(0, 1.54, d / 2 + 0.06);
-  g.add(door);
-  const latch = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.06), mats.ironGateMat);
-  latch.position.set(0.3, 1.48, d / 2 + 0.14);
-  g.add(latch);
-
-  // Framed windows with projecting sill ledges & open hinged louvered shutters
-  [-w * 0.3, w * 0.3].forEach((wx) => {
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.94, 0.12), mats.teakWood);
-    frame.position.set(wx, 2.05, d / 2 + 0.02);
-    g.add(frame);
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.1, 0.22), mats.carvedStone);
-    sill.position.set(wx, 1.56, d / 2 + 0.08);
-    g.add(sill);
-    const win = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.7, 0.12), warmWindowMat);
-    win.position.set(wx, 2.05, d / 2 + 0.06);
-    g.add(win);
-    [-0.48, 0.48].forEach((sx) => {
-      const shutter = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.76, 0.05), mats.teakWood);
-      shutter.position.set(wx + sx, 2.05, d / 2 + 0.13);
-      shutter.rotation.y = sx > 0 ? -0.34 : 0.34;
-      g.add(shutter);
-    });
-  });
-
-  // Grounded Konkani village props: terracotta clay water pot (matka) & stacked firewood beside plinth
-  const potGeo = new THREE.LatheGeometry(
-    [
-      new THREE.Vector2(0, 0),
-      new THREE.Vector2(0.18, 0.04),
-      new THREE.Vector2(0.24, 0.22),
-      new THREE.Vector2(0.14, 0.42),
-      new THREE.Vector2(0.18, 0.48),
-    ],
-    10,
-  );
-  const pot = new THREE.Mesh(potGeo, mats.terracottaRoof);
-  pot.position.set(-w * 0.38, 0.56, d / 2 + 0.92);
-  pot.castShadow = true;
-  g.add(pot);
-
-  for (let l = 0; l < 3; l++) {
-    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.92, 6), mats.teakWood);
-    log.rotation.z = Math.PI / 2;
-    log.position.set(w * 0.32, 0.64 + (l === 2 ? 0.14 : 0), d / 2 + 0.85 + (l === 1 ? 0.16 : 0));
-    g.add(log);
-  }
-
-  return g;
 }
 
 /** Build a small brass-capped footpath lantern post. */
@@ -231,16 +105,9 @@ export function buildRaigadVillage(
   const g = new THREE.Group();
   const baseY = getTerrainHeight(-24, 152);
 
-  // Reuse procedural PBR asphalt, scalloped Mangalore roof tiles, and subtle amber window glow
+  // Reuse procedural PBR asphalt road
   const asphaltMat = mats.asphaltRoad;
   const laneLineMat = new THREE.MeshStandardMaterial({ color: 0xd9cfc0, roughness: 0.92 });
-  const roofMat = mats.terracottaRoof;
-  const warmWindowMat = new THREE.MeshStandardMaterial({
-    color: 0xffd082,
-    emissive: 0xd98026,
-    emissiveIntensity: 0.55,
-    roughness: 0.48,
-  });
 
   // 1. Konkan-Sahyadri Asphalt Approach Road Touch running East–West at z = 158
   const road = new THREE.Mesh(new THREE.BoxGeometry(82, 1.4, 7.6), asphaltMat);
@@ -262,17 +129,40 @@ export function buildRaigadVillage(
     g.add(dash);
   }
 
-  // Road-touch stone apron plaza leading from road up to spawn (-24, 152)
-  const plaza = new THREE.Mesh(new THREE.BoxGeometry(12, 1.0, 9.5), mats.cobblePath);
-  plaza.position.set(-24, baseY - 0.45, 151.5);
+  // Road-touch stone apron plaza leading from road up to spawn (-24, 152) in Konkani laterite pavers
+  const plaza = new THREE.Mesh(new THREE.BoxGeometry(12.4, 1.0, 10.2), mats.lateritePaver);
+  plaza.position.set(-24, baseY - 0.44, 151.4);
   plaza.receiveShadow = true;
   g.add(plaza);
+
+  // Extended reddish-brown laterite stone courtyard wings grounding the hero Konkani homes
+  const westCourt = new THREE.Mesh(new THREE.BoxGeometry(13.5, 0.72, 16.5), mats.lateritePaver);
+  westCourt.position.set(-34.5, baseY - 0.34, 145.5);
+  westCourt.receiveShadow = true;
+  g.add(westCourt);
+  const eastCourt = new THREE.Mesh(new THREE.BoxGeometry(14.5, 0.72, 14.5), mats.lateritePaver);
+  eastCourt.position.set(-12.5, baseY - 0.34, 147.8);
+  eastCourt.receiveShadow = true;
+  g.add(eastCourt);
+
+  // Subtle natural red Konkan soil shoulder beds flanking houses for authentic village grounding
+  const soilBeds = [
+    { x: -39.5, z: 147.5, w: 7.5, d: 18 },
+    { x: -8.5, z: 146.5, w: 12.5, d: 11 },
+    { x: -45.5, z: 151.5, w: 9.5, d: 8.5 },
+  ];
+  soilBeds.forEach((sb) => {
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(sb.w, 0.4, sb.d), mats.lateriteEarth);
+    bed.position.set(sb.x, getTerrainHeight(sb.x, sb.z) - 0.19, sb.z);
+    bed.receiveShadow = true;
+    g.add(bed);
+  });
 
   // Roadside heritage milestone stone ("RAIGAD 350m")
   const stoneTex = createSignTexture('RAIGAD · BASE', '350m · Village Road');
   const milestone = new THREE.Mesh(
     new THREE.BoxGeometry(2.4, 1.35, 0.42),
-    mats.carvedStone,
+    mats.jambhaStone,
   );
   milestone.position.set(-17.8, baseY + 0.68, 154.2);
   g.add(milestone);
@@ -283,7 +173,7 @@ export function buildRaigadVillage(
   milestoneBoard.position.set(-17.8, baseY + 0.88, 154.44);
   g.add(milestoneBoard);
 
-  // 2. Traditional Raigad Village (Pachad) Houses framing the approach lane
+  // 2. Authentic Traditional Raigad-Konkan Rural Houses (exact original footprints preserved!)
   const houseDefs = [
     { x: -35, z: 147, w: 6.8, d: 4.8, h: 2.9, ry: Math.PI * 0.48 },
     { x: -35.5, z: 138, w: 5.8, d: 4.4, h: 2.7, ry: Math.PI * 0.5 },
@@ -292,17 +182,76 @@ export function buildRaigadVillage(
     { x: -45, z: 151.5, w: 6.4, d: 4.6, h: 2.7, ry: Math.PI * 0.08 },
   ];
   for (const hd of houseDefs) {
-    const hMesh = buildVillageHouse(mats, hd.w, hd.d, hd.h, roofMat, warmWindowMat);
+    const hMesh = buildKonkaniHouse(mats, hd.w, hd.d, hd.h);
     const hy = getTerrainHeight(hd.x, hd.z);
     hMesh.position.set(hd.x, hy, hd.z);
     hMesh.rotation.y = hd.ry;
     g.add(hMesh);
   }
 
+  // Traditional Tulsi Vrindavan pedestal welcoming visitors near the west hero house entrance
+  const tulsi = buildTulsiVrindavan(mats);
+  tulsi.position.set(-29.2, getTerrainHeight(-29.2, 149.8), 149.8);
+  g.add(tulsi);
+
+  // Stone-rimmed village lotus pond beside the east courtyard edge (matching photo foreground!)
+  const pond = buildLotusPond(mats);
+  pond.position.set(-13.8, getTerrainHeight(-13.8, 153.3) - 0.04, 153.3);
+  pond.rotation.y = 0.06;
+  g.add(pond);
+
+  // Small open Mangalore-tiled Konkani garden pavilion (Mandap / Ota) on the eastern garden edge
+  const gazebo = buildKonkaniGazebo(mats);
+  gazebo.position.set(-5.8, getTerrainHeight(-5.8, 139.2), 139.2);
+  gazebo.rotation.y = -0.35;
+  g.add(gazebo);
+
+  // Authentic Konkan botanical surroundings: tall curved Coconut palms, Mango trees & Banana clumps
+  const palms = [
+    { x: -40.5, z: 142.2, h: 11.4, lx: 1.8, lz: 0.7, seed: 11 },
+    { x: -39.0, z: 151.8, h: 9.8, lx: 1.3, lz: -0.9, seed: 23 },
+    { x: -6.8, z: 151.8, h: 12.0, lx: -1.6, lz: -0.6, seed: 37 },
+    { x: -4.2, z: 144.2, h: 10.6, lx: -1.9, lz: 0.8, seed: 49 },
+    { x: -50.2, z: 148.5, h: 11.2, lx: 1.4, lz: -0.5, seed: 61 },
+    { x: -10.8, z: 136.8, h: 10.8, lx: 1.1, lz: -0.8, seed: 73 },
+    { x: -31.8, z: 133.2, h: 11.6, lx: -1.2, lz: 0.7, seed: 85 },
+  ];
+  for (const pm of palms) {
+    const palm = buildCoconutPalm(mats, pm.h, pm.lx, pm.lz, pm.seed);
+    palm.position.set(pm.x, getTerrainHeight(pm.x, pm.z), pm.z);
+    g.add(palm);
+  }
+
+  const mangoes = [
+    { x: -43.2, z: 136.5, s: 1.05, seed: 101 },
+    { x: -2.2, z: 136.0, s: 1.15, seed: 117 },
+    { x: -52.5, z: 156.2, s: 1.0, seed: 129 },
+    { x: 4.5, z: 148.5, s: 1.1, seed: 143 },
+  ];
+  for (const mg of mangoes) {
+    const tree = buildMangoTree(mats, mg.s, mg.seed);
+    tree.position.set(mg.x, getTerrainHeight(mg.x, mg.z), mg.z);
+    g.add(tree);
+  }
+
+  const bananas = [
+    { x: -30.0, z: 141.2, s: 1.0, seed: 201 },
+    { x: -31.4, z: 152.6, s: 0.92, seed: 211 },
+    { x: -11.2, z: 152.8, s: 0.85, seed: 223 },
+    { x: -8.6, z: 150.8, s: 1.05, seed: 237 },
+    { x: -9.8, z: 142.2, s: 0.95, seed: 251 },
+    { x: -40.8, z: 146.8, s: 1.0, seed: 263 },
+  ];
+  for (const bn of bananas) {
+    const clump = buildBananaClump(mats, bn.s, bn.seed);
+    clump.position.set(bn.x, getTerrainHeight(bn.x, bn.z), bn.z);
+    g.add(clump);
+  }
+
   // Traditional Village Stone Well (Vihir) beside the lane
-  const wellY = getTerrainHeight(-17.2, 144.5);
+  const wellY = getTerrainHeight(-15.5, 139.8);
   const wellGroup = new THREE.Group();
-  wellGroup.position.set(-17.2, wellY, 144.5);
+  wellGroup.position.set(-15.5, wellY, 139.8);
   const wellWall = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.55, 1.25, 12), mats.basaltWall);
   wellWall.position.y = 0.45;
   wellGroup.add(wellWall);
@@ -368,10 +317,10 @@ export function buildRaigadVillage(
 
   g.add(forkGroup);
 
-  // East Fork Directional Wooden Signpost pointing straight down the Trekking Trail
-  const postY = getTerrainHeight(-15.8, 137.6);
+  // East Fork Directional Wooden Signpost pointing straight down the Trekking Trail (clear of east veranda eave)
+  const postY = getTerrainHeight(-18.8, 137.4);
   const signPost = new THREE.Group();
-  signPost.position.set(-15.8, postY, 137.6);
+  signPost.position.set(-18.8, postY, 137.4);
   signPost.rotation.y = -0.25;
   const spPole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 2.9, 6), mats.teakWood);
   spPole.position.set(0, 1.45, -0.18);
