@@ -1,0 +1,6 @@
+{
+  "name": "Raigad – The Land of Swarajya",
+  "description": "A historically inspired 3D third-person open-world exploration adventure set on Raigad Fort in Maharashtra, featuring bilingual Marathi and English historical archives, dynamic Sahyadri weather, and 10 iconic landmarks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
